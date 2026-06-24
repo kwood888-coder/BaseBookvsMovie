@@ -86,9 +86,17 @@ function TitleCard({
       if (isPaidTitle && walletClient) {
         const { x402Client, wrapFetchWithPayment } = await import("@x402/fetch");
         const { registerExactEvmScheme } = await import("@x402/evm/exact/client");
+        const { createPublicClient, http } = await import("viem");
+        const { base: baseChain } = await import("viem/chains");
+
+        const publicClient = createPublicClient({
+          chain: baseChain,
+          transport: http("https://mainnet.base.org"),
+        });
+
         const signer = wagmiToClientSigner(walletClient);
         const client = new x402Client();
-        registerExactEvmScheme(client, { signer });
+        registerExactEvmScheme(client, { signer, publicClient });
         const fetchWithPayment = wrapFetchWithPayment(fetch, client);
         const payRes = await fetchWithPayment("/api/last-vote-access");
         if (!payRes.ok) {
@@ -96,6 +104,7 @@ function TitleCard({
           return;
         }
       }
+
       await writeContractAsync({
         address: CONTRACT_ADDRESS,
         abi: ABI,
