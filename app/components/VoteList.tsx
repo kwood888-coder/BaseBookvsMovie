@@ -2,7 +2,7 @@
 
 import { useReadContract, useWriteContract, useWalletClient } from "wagmi";
 import { base } from "wagmi/chains";
-import { wrapFetchWithPayment } from "x402-fetch";
+import type { WalletClient, Account } from "viem";
 
 const CONTRACT_ADDRESS = "0x407EacD1aAF2F46cC4079BFC4bef0c197A1FD6A8" as `0x${string}`;
 const BUILDER_CODE = "62635f3064306f376a76340b0080218021802180218021802180218021" as `0x${string}`;
@@ -13,20 +13,14 @@ const ABI = [
     name: "vote",
     type: "function",
     stateMutability: "nonpayable",
-    inputs: [
-      { name: "titleId", type: "uint256" },
-      { name: "isBook", type: "bool" },
-    ],
+    inputs: [{ name: "titleId", type: "uint256" }, { name: "isBook", type: "bool" }],
     outputs: [],
   },
   {
     name: "canVote",
     type: "function",
     stateMutability: "view",
-    inputs: [
-      { name: "titleId", type: "uint256" },
-      { name: "voter", type: "address" },
-    ],
+    inputs: [{ name: "titleId", type: "uint256" }, { name: "voter", type: "address" }],
     outputs: [{ name: "", type: "bool" }],
   },
   {
@@ -34,10 +28,7 @@ const ABI = [
     type: "function",
     stateMutability: "view",
     inputs: [],
-    outputs: [
-      { name: "books", type: "uint256[20]" },
-      { name: "films", type: "uint256[20]" },
-    ],
+    outputs: [{ name: "books", type: "uint256[20]" }, { name: "films", type: "uint256[20]" }],
   },
   {
     name: "balanceOf",
@@ -57,18 +48,26 @@ const TITLES = [
   "All Quiet on the Western Front", "Forrest Gump", "The Handmaid's Tale"
 ];
 
+function wagmiToClientSigner(walletClient: WalletClient) {
+  if (!walletClient.account) throw new Error("No account");
+  return {
+    address: walletClient.account.address,
+    signTypedData: async (message: any) => {
+      return walletClient.signTypedData({
+        account: walletClient.account as Account,
+        domain: message.domain,
+        types: message.types,
+        primaryType: message.primaryType,
+        message: message.message,
+      });
+    },
+  };
+}
+
 function TitleCard({
-  titleId,
-  title,
-  address,
-  books,
-  films,
+  titleId, title, address, books, films,
 }: {
-  titleId: number;
-  title: string;
-  address: string;
-  books: bigint;
-  films: bigint;
+  titleId: number; title: string; address: string; books: bigint; films: bigint;
 }) {
   const { data: canVote } = useReadContract({
     address: CONTRACT_ADDRESS,
@@ -80,20 +79,23 @@ function TitleCard({
 
   const { writeContractAsync, isPending } = useWriteContract();
   const { data: walletClient } = useWalletClient();
-
   const isPaidTitle = titleId === X402_VOTE_TITLE_ID;
 
   const handleVote = async (isBook: boolean) => {
     try {
       if (isPaidTitle && walletClient) {
-        const fetchWithPayment = wrapFetchWithPayment(fetch, walletClient as any);
+        const { x402Client, wrapFetchWithPayment } = await import("@x402/fetch");
+        const { registerExactEvmScheme } = await import("@x402/evm/exact/client");
+        const signer = wagmiToClientSigner(walletClient);
+        const client = new x402Client();
+        registerExactEvmScheme(client, { signer });
+        const fetchWithPayment = wrapFetchWithPayment(fetch, client);
         const payRes = await fetchWithPayment("/api/last-vote-access");
         if (!payRes.ok) {
           console.error("x402 payment failed");
           return;
         }
       }
-
       await writeContractAsync({
         address: CONTRACT_ADDRESS,
         abi: ABI,
@@ -119,30 +121,20 @@ function TitleCard({
       <p className="font-semibold text-sm mb-3">
         {title}{isPaidTitle ? " (x402)" : ""}
       </p>
-
       {!voted ? (
         <div className="grid grid-cols-2 gap-2 mb-3">
-          <button
-            disabled={isPending}
-            onClick={() => handleVote(true)}
-            className="bg-[#1a3a5c] text-[#4fc3f7] font-semibold py-2.5 rounded-lg text-sm disabled:opacity-50 cursor-pointer"
-          >
+          <button disabled={isPending} onClick={() => handleVote(true)}
+            className="bg-[#1a3a5c] text-[#4fc3f7] font-semibold py-2.5 rounded-lg text-sm disabled:opacity-50 cursor-pointer">
             📚 Book {!isPending ? (isPaidTitle ? "($0.01)" : "(+100 CSM)") : "..."}
           </button>
-          <button
-            disabled={isPending}
-            onClick={() => handleVote(false)}
-            className="bg-[#3a1a5c] text-[#ce93d8] font-semibold py-2.5 rounded-lg text-sm disabled:opacity-50 cursor-pointer"
-          >
+          <button disabled={isPending} onClick={() => handleVote(false)}
+            className="bg-[#3a1a5c] text-[#ce93d8] font-semibold py-2.5 rounded-lg text-sm disabled:opacity-50 cursor-pointer">
             🎬 Film {!isPending ? (isPaidTitle ? "($0.01)" : "(+100 CSM)") : "..."}
           </button>
         </div>
       ) : (
-        <p className="text-xs text-gray-500 mb-3">
-          Voted today, come back tomorrow
-        </p>
+        <p className="text-xs text-gray-500 mb-3">Voted today, come back tomorrow</p>
       )}
-
       <div className="grid grid-cols-2 gap-2 text-center text-xs text-gray-500">
         <div className="bg-[#0a0a0f] rounded-lg p-2">
           📚 <span className="text-white font-bold">{bookPct}%</span> {booksNum} votes
@@ -157,18 +149,11 @@ function TitleCard({
 
 export function VoteList({ address }: { address: string }) {
   const { data: allVotes } = useReadContract({
-    address: CONTRACT_ADDRESS,
-    abi: ABI,
-    functionName: "getAllVotes",
-    chainId: base.id,
+    address: CONTRACT_ADDRESS, abi: ABI, functionName: "getAllVotes", chainId: base.id,
   });
-
   const { data: balance } = useReadContract({
-    address: CONTRACT_ADDRESS,
-    abi: ABI,
-    functionName: "balanceOf",
-    args: [address as `0x${string}`],
-    chainId: base.id,
+    address: CONTRACT_ADDRESS, abi: ABI, functionName: "balanceOf",
+    args: [address as `0x${string}`], chainId: base.id,
   });
 
   const defaultArr = Array(20).fill(BigInt(0));
@@ -184,16 +169,9 @@ export function VoteList({ address }: { address: string }) {
           {csmBalance.toLocaleString("en-US", { maximumFractionDigits: 0 })} CSM
         </p>
       </div>
-
       {TITLES.map((title, i) => (
-        <TitleCard
-          key={i}
-          titleId={i}
-          title={title}
-          address={address}
-          books={books[i] ?? BigInt(0)}
-          films={films[i] ?? BigInt(0)}
-        />
+        <TitleCard key={i} titleId={i} title={title} address={address}
+          books={books[i] ?? BigInt(0)} films={films[i] ?? BigInt(0)} />
       ))}
     </div>
   );
