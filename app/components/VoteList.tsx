@@ -4,12 +4,9 @@ import { useReadContract, useWriteContract, useWalletClient } from "wagmi";
 import { base } from "wagmi/chains";
 import { wrapFetchWithPayment } from "x402-fetch";
 
-
-
 const CONTRACT_ADDRESS = "0x407EacD1aAF2F46cC4079BFC4bef0c197A1FD6A8" as `0x${string}`;
 const BUILDER_CODE = "62635f3064306f376a76340b0080218021802180218021802180218021" as `0x${string}`;
 const X402_VOTE_TITLE_ID = 19;
-const X402_BUILDER_CODE = "bc_0d0o7jv4";
 
 const ABI = [
   {
@@ -89,10 +86,7 @@ function TitleCard({
   const handleVote = async (isBook: boolean) => {
     try {
       if (isPaidTitle && walletClient) {
-        const client = new x402Client();
-        client.register("eip155:*", new ExactEvmScheme(walletClient as any));
-        client.registerExtension(new BuilderCodeClientExtension(X402_BUILDER_CODE));
-        const fetchWithPayment = wrapFetchWithPayment(fetch, client);
+        const fetchWithPayment = wrapFetchWithPayment(fetch, walletClient as any);
         const payRes = await fetchWithPayment("/api/last-vote-access");
         if (!payRes.ok) {
           console.error("x402 payment failed");
@@ -133,14 +127,14 @@ function TitleCard({
             onClick={() => handleVote(true)}
             className="bg-[#1a3a5c] text-[#4fc3f7] font-semibold py-2.5 rounded-lg text-sm disabled:opacity-50 cursor-pointer"
           >
-            Book {!isPending ? (isPaidTitle ? "($0.01)" : "(+100 CSM)") : "..."}
+            📚 Book {!isPending ? (isPaidTitle ? "($0.01)" : "(+100 CSM)") : "..."}
           </button>
           <button
             disabled={isPending}
             onClick={() => handleVote(false)}
             className="bg-[#3a1a5c] text-[#ce93d8] font-semibold py-2.5 rounded-lg text-sm disabled:opacity-50 cursor-pointer"
           >
-            Film {!isPending ? (isPaidTitle ? "($0.01)" : "(+100 CSM)") : "..."}
+            🎬 Film {!isPending ? (isPaidTitle ? "($0.01)" : "(+100 CSM)") : "..."}
           </button>
         </div>
       ) : (
@@ -151,10 +145,10 @@ function TitleCard({
 
       <div className="grid grid-cols-2 gap-2 text-center text-xs text-gray-500">
         <div className="bg-[#0a0a0f] rounded-lg p-2">
-          Book <span className="text-white font-bold">{bookPct}%</span> {booksNum} votes
+          📚 <span className="text-white font-bold">{bookPct}%</span> {booksNum} votes
         </div>
         <div className="bg-[#0a0a0f] rounded-lg p-2">
-          Film <span className="text-white font-bold">{filmPct}%</span> {filmsNum} votes
+          🎬 <span className="text-white font-bold">{filmPct}%</span> {filmsNum} votes
         </div>
       </div>
     </div>
