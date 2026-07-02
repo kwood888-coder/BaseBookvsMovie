@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Providers } from "./providers";
+import { Analytics } from "@vercel/analytics/next";
 
 export const metadata: Metadata = {
   title: "BaseBookvsMovie",
@@ -21,6 +22,7 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen bg-[#0a0a0f] text-white" style={{ height: "100dvh", overflowY: "auto" }}>
         <Providers>{children}</Providers>
+        <Analytics />
       </body>
     </html>
   );
